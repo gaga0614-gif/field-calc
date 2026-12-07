@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>현장 전기 계산기</title>
+<meta name="theme-color" content="#1d4ed8">
+<meta name="description" content="단위 변환, 도면 레벨 표기, NEC 전선관 점유율, NEC 접지선 선정">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="현장계산기">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root {
+    --bg: #f4f6fa; --card: #ffffff; --text: #111827; --muted: #6b7280;
+    --line: #e5e7eb; --accent: #1d4ed8; --accent-soft: #e0e7ff;
+    --ok: #047857; --ok-soft: #d1fae5; --bad: #b91c1c; --bad-soft: #fee2e2;
+    --pick: #fef3c7; --pick-line: #d97706;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f141c; --card: #182030; --text: #e5e7eb; --muted: #9aa3b2;
+      --line: #2a3446; --accent: #7aa2ff; --accent-soft: #1e2a4a;
+      --ok: #34d399; --ok-soft: #0f3a2c; --bad: #f87171; --bad-soft: #3d1a1a;
+      --pick: #3a2f12; --pick-line: #f59e0b;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    -webkit-text-size-adjust: 100%; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--accent); color: #fff;
+    padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; }
+  @media (prefers-color-scheme: dark) { header { background: #15213d; } }
+  header h1 { margin: 0; font-size: 18px; font-weight: 700; }
+  header p { margin: 2px 0 0; font-size: 12px; opacity: .8; }
+  main { max-width: 880px; margin: 0 auto; padding: 12px 12px calc(env(safe-area-inset-bottom) + 84px); }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex;
+    background: var(--card); border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; border: 0; background: none; color: var(--muted); padding: 8px 2px 10px;
+    font-size: 12px; font-family: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  nav button .ic { font-size: 20px; line-height: 1; }
+  nav button[aria-selected="true"] { color: var(--accent); font-weight: 700; }
+  @media (min-width: 900px) {
+    nav { position: sticky; top: 58px; max-width: 880px; margin: 0 auto; border: 1px solid var(--line);
+      border-radius: 12px; }
+    main { padding-bottom: 32px; }
+  }
+  section.tab { display: none; }
+  section.tab.on { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .card h3 { font-size: 14px; margin: 14px 0 8px; color: var(--muted); }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input, select { width: 100%; font: inherit; font-size: 17px; padding: 10px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .row { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); }
+  .row2 { display: grid; gap: 8px; grid-template-columns: 2fr 1fr; }
+  .out { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: baseline; }
+  .out dt { color: var(--muted); font-size: 13px; }
+  .out dd { margin: 0; font-size: 18px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; word-break: break-all; }
+  .big { font-size: 26px; font-weight: 800; text-align: center; padding: 14px 8px; border-radius: 12px;
+    background: var(--accent-soft); margin: 10px 0; word-break: break-all; }
+  .btn { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--card); color: var(--text);
+    border-radius: 10px; padding: 9px 12px; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #0f141c; } }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); cursor: pointer; }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 8px 0 0; }
+  .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; }
+  tr.pick td { background: var(--pick); }
+  tr.pick td:first-child { box-shadow: inset 4px 0 0 var(--pick-line); font-weight: 700; }
+  .ok { color: var(--ok); font-weight: 700; }
+  .bad { color: var(--bad); font-weight: 700; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+  .badge.ok { background: var(--ok-soft); }
+  .badge.bad { background: var(--bad-soft); }
+  .cable-row { display: grid; grid-template-columns: 1fr 86px 70px 40px; gap: 6px; align-items: end; margin-bottom: 8px; }
+  .cable-row .del { height: 44px; padding: 0; }
+  @media (max-width: 420px) {
+    .cable-row { grid-template-columns: 1fr 1fr 40px; }
+    .cable-row .c-type { grid-column: 1 / -1; }
+    #tab-fill table { font-size: 13px; }
+    #tab-fill th, #tab-fill td { padding: 7px 4px; }
+    #tab-fill .sub { display: none; }
+  }
+  .summary { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); margin: 8px 0; }
+  .summary b { color: var(--text); }
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 80px); transform: translateX(-50%);
+    background: #111827; color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: .92; }
+</style>
+</head>
+<body>
+<header>
+  <h1>현장 전기 계산기</h1>
+  <p>단위 · 레벨 표기 · 전선관 점유율(NEC) · 접지선(NEC)</p>
+</header>
+
+<nav role="tablist">
+  <button role="tab" data-tab="unit"><span class="ic">↔</span>단위</button>
+  <button role="tab" data-tab="level"><span class="ic">⊥</span>레벨</button>
+  <button role="tab" data-tab="fill"><span class="ic">◎</span>전선관</button>
+  <button role="tab" data-tab="egc"><span class="ic">⏚</span>접지선</button>
+  <button role="tab" data-tab="ref"><span class="ic">☰</span>기준표</button>
+</nav>
+
+<main>
+<!-- ① 단위 변환 -->
+<section class="tab" id="tab-unit">
+  <div class="card">
+    <h2>단위 변환</h2>
+    <div class="row2">
+      <div><label for="u-val">값</label><input id="u-val" type="number" inputmode="decimal" step="any" value="1"></div>
+      <div><label for="u-from">단위</label>
+        <select id="u-from"><option>ft</option><option>in</option><option>m</option><option>cm</option><option selected>mm</option></select></div>
+    </div>
+    <h3>결과</h3>
+    <dl class="out" id="u-out"></dl>
+    <p class="note">정확한 정의값 사용: 1 in = 25.4 mm, 1 ft = 304.8 mm (반올림 계수 3.28·39.37 사용 안 함).</p>
+  </div>
+  <div class="card">
+    <h2>기타</h2>
+    <div class="row2">
+      <div><label for="g-val">갤런 (US gal)</label><input id="g-val" type="number" inputmode="decimal" step="any" value="1"></div>
+      <div><label>리터</label><div class="big" id="g-out" style="font-size:20px;margin:0;padding:9px"></div></div>
+    </div>
+    <p class="note">1 US gal = 3.785411784 L</p>
+  </div>
+</section>
+
+<!-- ② 레벨 표기 -->
+<section class="tab" id="tab-level">
+  <div class="card">
+    <h2>피트·인치 → 도면 레벨 표기</h2>
+    <div class="row">
+      <div><label for="l-pre">레벨 기준</label><input id="l-pre" list="l-pre-list" value="BOL."></div>
+      <div><label for="l-sign">부호</label><select id="l-sign"><option>+</option><option>-</option></select></div>
+      <div><label for="l-ft">피트 (')</label><input id="l-ft" type="number" inputmode="numeric" step="any" value="0"></div>
+      <div><label for="l-in">인치 (")</label><input id="l-in" type="number" inputmode="decimal" step="any" value="0"></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div><label for="l-num">분수 분자</label><input id="l-num" type="number" inputmode="numeric" step="1" value="3"></div>
+      <div><label for="l-den">분수 분모</label>
+        <select id="l-den"><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option><option>64</option></select></div>
+      <div><label for="l-prec">표기 정밀도</label>
+        <select id="l-prec"><option value="16">1/16"</option><option value="32">1/32"</option><option value="64" selected>1/64"</option></select></div>
+    </div>
+    <datalist id="l-pre-list"><option>BOL.</option><option>TOS</option><option>TOC</option><option>EL.</option><option>FFL</option><option>BOP</option><option>COP</option><option>TOP</option></datalist>
+    <div class="big" id="l-label"></div>
+    <div class="btns"><button class="btn primary" data-copy="l-label">표기 복사</button></div>
+    <h3>환산</h3>
+    <dl class="out" id="l-out"></dl>
+  </div>
+  <div class="card">
+    <h2>mm → 피트·인치 표기</h2>
+    <div class="row2">
+      <div><label for="r-mm">밀리미터</label><input id="r-mm" type="number" inputmode="decimal" step="any" value="1000"></div>
+      <div><label for="r-prec">정밀도</label>
+        <select id="r-prec"><option value="16" selected>1/16"</option><option value="32">1/32"</option><option value="64">1/64"</option></select></div>
+    </div>
+    <div class="big" id="r-out"></div>
+    <div class="btns"><button class="btn" data-copy="r-out">복사</button></div>
+  </div>
+</section>
+
+<!-- ③④⑤ 전선관 -->
+<section class="tab" id="tab-fill">
+  <div class="card">
+    <h2>전선관(EMT) 점유율 · 최소 굵기 선정</h2>
+    <div id="cables"></div>
+    <div class="btns"><button class="btn" id="add-cable">+ 케이블 종류 추가</button><button class="btn" id="reset-cable">초기화</button></div>
+    <div class="summary" id="fill-sum"></div>
+    <div class="big" id="fill-pick"></div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>EMT 호칭</th><th class="num">내부 단면적</th><th class="num">허용면적</th><th class="num">점유율</th><th>판정</th></tr></thead>
+      <tbody id="fill-tbody"></tbody>
+    </table></div>
+    <p class="note">
+      NEC Chapter 9 Table 1 허용 점유율: 1가닥 53% · 2가닥 31% · 3가닥 이상 40%.<br>
+      외피 있는 다심 케이블 1줄은 외경 기준 1가닥으로 계산 (Chapter 9 Note 9).<br>
+      EMT 내부 단면적: NEC Chapter 9 Table 4 (엑셀 값과 동일).<br>
+      케이블 외경은 엑셀의 "약" 값입니다. 실제 제품 카탈로그 외경을 입력하면 더 정확합니다.
+    </p>
+  </div>
+</section>
+
+<!-- 접지선 -->
+<section class="tab" id="tab-egc">
+  <div class="card">
+    <h2>기기 접지선(EGC) 최소 굵기 — NEC 250.122</h2>
+    <label for="e-amp">차단기(OCPD) 정격 [A]</label>
+    <input id="e-amp" type="number" inputmode="numeric" step="1" value="100">
+    <div class="chips" id="e-chips"></div>
+    <div class="big" id="e-out"></div>
+    <dl class="out" id="e-detail"></dl>
+    <h3>전체 표 (구리 / 알루미늄)</h3>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th class="num">OCPD 이하 [A]</th><th>구리</th><th class="num">구리 mm²</th><th>알루미늄</th></tr></thead>
+      <tbody id="e-tbody"></tbody>
+    </table></div>
+    <p class="note">
+      NEC Table 250.122 기준. 접지선은 전선관 굵기가 아니라 회로 차단기 정격으로 선정합니다.<br>
+      전압강하 때문에 상선을 키운 경우 접지선도 단면적 비율만큼 키워야 합니다 (250.122(B)).<br>
+      병렬 회로는 전선관(케이블)마다 전체 정격 기준 접지선을 넣습니다 (250.122(F)).<br>
+      mm²는 AWG 실제 단면적이며, KS 공칭 sq와 다릅니다. 표 값은 최신판 코드북으로 한 번 더 확인 권장.
+    </p>
+  </div>
+</section>
+
+<!-- 기준표 -->
+<section class="tab" id="tab-ref">
+  <div class="card">
+    <h2>전선관 ↔ 케이블 사이즈 (현장 참고표)</h2>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>전선관 (Inch)</th><th>mm (NEC/KS)</th><th>케이블 AWG/kcmil (sq)</th></tr></thead>
+      <tbody id="ref-tbody"></tbody>
+    </table></div>
+    <p class="note">사내 엑셀 기준표의 대략적 대응입니다. 실제 굵기는 [전선관] 탭의 NEC 점유율 계산으로 확인하세요. 접지선은 [접지선] 탭(NEC 250.122)을 사용합니다.</p>
+  </div>
+  <div class="card">
+    <h2>앱 정보</h2>
+    <p class="note" id="app-ver"></p>
+    <p class="note">인터넷 없이도 동작합니다(처음 1회 접속 후). 계산 결과는 참고용이며, 최종 판단은 설계도서·코드북을 따릅니다.</p>
+  </div>
+</section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const APP_VERSION = "1.0.0";
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d = 4) => Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
+const num = (id) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : 0; };
+const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("fc." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("fc." + k, JSON.stringify(v)); } catch {} },
+};
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1400); }
+
+/* ---------- 탭 ---------- */
+function showTab(name) {
+  document.querySelectorAll("section.tab").forEach(s => s.classList.toggle("on", s.id === "tab-" + name));
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
+  store.set("tab", name);
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+/* ---------- 피트·인치 표기 (엑셀 I17 수식과 같은 방식) ---------- */
+function ftInText(totalIn, den = 64) {
+  const units = Math.round(Math.abs(totalIn) * den);
+  const perFt = 12 * den;
+  const ft = Math.floor(units / perFt);
+  const rem = units % perFt;
+  const inch = Math.floor(rem / den);
+  const f = rem % den;
+  let frac = "";
+  if (f) { const g = gcd(f, den); frac = " " + (f / g) + "/" + (den / g); }
+  return (totalIn < 0 && units > 0 ? "-" : "") + ft + "'-" + inch + frac + '"';
+}
+
+/* ---------- ① 단위 변환 ---------- */
+const MM_PER = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 };
+function calcUnit() {
+  const mm = num("u-val") * MM_PER[$("u-from").value];
+  const rows = [
+    ["ft", fmt(mm / 304.8, 5)], ["in", fmt(mm / 25.4, 4)], ["m", fmt(mm / 1000, 5)],
+    ["cm", fmt(mm / 10, 3)], ["mm", fmt(mm, 2)], ["ft-in (1/16\")", ftInText(mm / 25.4, 16)],
+  ];
+  $("u-out").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  $("g-out").textContent = fmt(num("g-val") * 3.785411784, 3) + " L";
+}
+
+/* ---------- ② 레벨 표기 ---------- */
+function calcLevel() {
+  const den = num("l-den");
+  const sign = $("l-sign").value === "-" ? -1 : 1;
+  const totalIn = sign * (Math.abs(num("l-ft")) * 12 + Math.abs(num("l-in")) + (den > 0 ? Math.abs(num("l-num")) / den : 0));
+  const text = ftInText(totalIn, num("l-prec"));
+  const pre = $("l-pre").value.trim();
+  $("l-label").textContent = (pre ? pre + " " : "") + text;
+  $("l-out").innerHTML = [
+    ["치수 표기", text], ["총 피트", fmt(totalIn / 12, 5) + " ft"], ["총 인치", fmt(totalIn, 4) + " in"],
+    ["밀리미터", fmt(totalIn * 25.4, 2) + " mm"], ["미터", fmt(totalIn * 0.0254, 5) + " m"],
+  ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  $("r-out").textContent = ftInText(num("r-mm") / 25.4, num("r-prec"));
+}
+
+/* ---------- ③④⑤ 전선관 점유율 ---------- */
+// NEC Chapter 9 Table 4, EMT 100% 내부 단면적 (in² → mm², 엑셀 값)
+const EMT = [
+  ['1/2"', "16mm", 196.1], ['3/4"', "21/22mm", 343.9], ['1"', "27/28mm", 557.4],
+  ['1-1/4"', "35/36mm", 965.2], ['1-1/2"', "41/42mm", 1313.5], ['2"', "53/54mm", 2165.2],
+  ['2-1/2"', "63/70mm", 3779.3], ['3"', "78/82mm", 5707.1], ['3-1/2"', "91/92mm", 7448.4], ['4"', "103/104mm", 9518],
+];
+// 엑셀 '전선관 점유율 계산기' 시트의 케이블 외경(약)
+const CABLES = [
+  ["#16(1.5sq) × 2C (제어용)", 7.6], ["#16(1.5sq) × 3C~4C", 9.2], ["#14(2.5sq) × 2C (제어/전원)", 8.6],
+  ["#14(2.5sq) × 3C~4C", 10.4], ["#12(4sq) × 3C~4C", 12.0], ["#10(6sq) × 3C~4C", 13.6],
+  ["#8(10sq) × 3C~4C", 16.5], ["#6(16sq) × 3C~4C", 19.5], ["#4(25sq) × 3C~4C", 23.5],
+  ["#2(35sq) × 3C~4C", 26.5], ["#1/0(50sq) × 3C~4C", 31.0], ["#2/0(70sq) × 3C~4C", 35.0],
+  ["#3/0(95sq) × 3C~4C", 40.0], ["#4/0(120sq) × 3C~4C", 44.0],
+];
+const DEFAULT_ROWS = [{ type: 5, od: 13.6, n: 1 }];
+let rows = store.get("cables", DEFAULT_ROWS);
+
+function fillLimit(n) { return n <= 1 ? 0.53 : n === 2 ? 0.31 : 0.40; }
+
+function renderCables() {
+  const opts = CABLES.map((c, i) => `<option value="${i}">${c[0]} — 약 ${c[1]}mm</option>`).join("") + `<option value="-1">직접 입력 (외경)</option>`;
+  $("cables").innerHTML = rows.map((r, i) => `
+    <div class="cable-row" data-i="${i}">
+      <div class="c-type"><label>케이블 ${i + 1}</label><select data-k="type">${opts}</select></div>
+      <div><label>외경 mm</label><input data-k="od" type="number" inputmode="decimal" step="any" value="${r.od}"></div>
+      <div><label>라인 수</label><input data-k="n" type="number" inputmode="numeric" min="0" step="1" value="${r.n}"></div>
+      <button class="btn del" aria-label="삭제" ${rows.length === 1 ? "disabled" : ""}>✕</button>
+    </div>`).join("");
+  $("cables").querySelectorAll(".cable-row").forEach(el => {
+    const i = +el.dataset.i;
+    el.querySelector("select").value = String(rows[i].type);
+    el.querySelector("select").addEventListener("change", e => {
+      rows[i].type = +e.target.value;
+      if (rows[i].type >= 0) { rows[i].od = CABLES[rows[i].type][1]; el.querySelector('[data-k="od"]').value = rows[i].od; }
+      calcFill();
+    });
+    el.querySelector('[data-k="od"]').addEventListener("input", e => {
+      rows[i].od = parseFloat(e.target.value) || 0;
+      if (rows[i].type >= 0 && rows[i].od !== CABLES[rows[i].type][1]) { rows[i].type = -1; el.querySelector("select").value = "-1"; }
+      calcFill();
+    });
+    el.querySelector('[data-k="n"]').addEventListener("input", e => { rows[i].n = Math.max(0, Math.floor(parseFloat(e.target.value) || 0)); calcFill(); });
+    el.querySelector(".del").addEventListener("click", () => { rows.splice(i, 1); renderCables(); calcFill(); });
+  });
+}
+
+function calcFill() {
+  store.set("cables", rows);
+  let n = 0, area = 0;
+  rows.forEach(r => { if (r.od > 0 && r.n > 0) { n += r.n; area += Math.PI * (r.od / 2) ** 2 * r.n; } });
+  const lim = fillLimit(n);
+  $("fill-sum").innerHTML = `<span>총 가닥 <b>${n}</b></span><span>총 단면적 <b>${fmt(area, 1)} mm²</b></span><span>NEC 허용 <b>${Math.round(lim * 100)}%</b></span>`;
+  let picked = -1;
+  $("fill-tbody").innerHTML = EMT.map(([inch, mm, a], i) => {
+    const allow = a * lim, pct = area / a, ok = n > 0 && area <= allow;
+    if (ok && picked < 0) picked = i;
+    return `<tr class="${ok && picked === i ? "pick" : ""}"><td>${inch} <span class="sub" style="color:var(--muted)">(${mm})</span></td>
+      <td class="num">${fmt(a, 1)}</td><td class="num">${fmt(allow, 1)}</td><td class="num">${n ? fmt(pct * 100, 1) + "%" : "—"}</td>
+      <td>${n ? `<span class="badge ${ok ? "ok" : "bad"}">${ok ? "적합" : "초과"}</span>` : ""}</td></tr>`;
+  }).join("");
+  $("fill-pick").innerHTML = n === 0 ? "케이블 라인 수를 입력하세요"
+    : picked >= 0 ? `최소 EMT <span class="ok">${EMT[picked][0]}</span> <span style="font-size:15px;color:var(--muted)">(${EMT[picked][1]})</span>`
+    : `<span class="bad">4" 초과 — 분할배관 검토</span>`;
+}
+$("add-cable").addEventListener("click", () => { rows.push({ type: 5, od: 13.6, n: 1 }); renderCables(); calcFill(); });
+$("reset-cable").addEventListener("click", () => { rows = JSON.parse(JSON.stringify(DEFAULT_ROWS)); renderCables(); calcFill(); });
+
+/* ---------- 접지선 NEC Table 250.122 ---------- */
+const EGC = [
+  [15, "14 AWG", 2.08, "12 AWG"], [20, "12 AWG", 3.31, "10 AWG"], [60, "10 AWG", 5.26, "8 AWG"],
+  [100, "8 AWG", 8.37, "6 AWG"], [200, "6 AWG", 13.3, "4 AWG"], [300, "4 AWG", 21.2, "2 AWG"],
+  [400, "3 AWG", 26.7, "1 AWG"], [500, "2 AWG", 33.6, "1/0 AWG"], [600, "1 AWG", 42.4, "2/0 AWG"],
+  [800, "1/0 AWG", 53.5, "3/0 AWG"], [1000, "2/0 AWG", 67.4, "4/0 AWG"], [1200, "3/0 AWG", 85.0, "250 kcmil"],
+  [1600, "4/0 AWG", 107.2, "350 kcmil"], [2000, "250 kcmil", 127, "400 kcmil"], [2500, "350 kcmil", 177, "600 kcmil"],
+  [3000, "400 kcmil", 203, "600 kcmil"], [4000, "500 kcmil", 253, "750 kcmil"], [5000, "700 kcmil", 355, "1200 kcmil"],
+  [6000, "800 kcmil", 405, "1200 kcmil"],
+];
+// 엑셀 기준표에서 쓰던 현장 호칭(sq)
+const SQ = { "14 AWG": "2.5sq", "12 AWG": "4sq", "10 AWG": "6sq", "8 AWG": "10sq", "6 AWG": "16sq", "4 AWG": "25sq",
+  "2 AWG": "35sq", "1 AWG": "42sq", "1/0 AWG": "50sq", "2/0 AWG": "70sq", "3/0 AWG": "95sq", "4/0 AWG": "120sq" };
+const COMMON_A = [15, 20, 30, 60, 100, 200, 400, 800, 1200, 1600];
+$("e-chips").innerHTML = COMMON_A.map(a => `<button class="chip" data-a="${a}">${a}A</button>`).join("");
+$("e-chips").addEventListener("click", e => { const a = e.target.dataset.a; if (a) { $("e-amp").value = a; calcEgc(); } });
+$("e-tbody").innerHTML = EGC.map(r => `<tr data-a="${r[0]}"><td class="num">${r[0].toLocaleString()}</td><td>${r[1]}</td><td class="num">${r[2]}</td><td>${r[3]}</td></tr>`).join("");
+function calcEgc() {
+  const a = num("e-amp");
+  const r = EGC.find(x => a <= x[0]);
+  document.querySelectorAll("#e-tbody tr").forEach(tr => tr.classList.toggle("pick", r && +tr.dataset.a === r[0]));
+  if (a <= 0) { $("e-out").textContent = "차단기 정격을 입력하세요"; $("e-detail").innerHTML = ""; return; }
+  if (!r) { $("e-out").innerHTML = `<span class="bad">6000A 초과 — 표 범위 밖</span>`; $("e-detail").innerHTML = ""; return; }
+  $("e-out").innerHTML = `구리 <span class="ok">${r[1]}</span>${SQ[r[1]] ? ` <span style="font-size:15px;color:var(--muted)">(현장 ${SQ[r[1]]})</span>` : ""}`;
+  $("e-detail").innerHTML = [["적용 행", `${r[0].toLocaleString()}A 이하`], ["구리 실단면적", r[2] + " mm²"], ["알루미늄/동피복알루미늄", r[3]]]
+    .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+}
+
+/* ---------- 기준표 ---------- */
+const REF = [
+  ['1/2"', "16mm", "#16(1.5sq), #14(2.5sq)"], ['3/4"', "21mm/22mm", "#12(4sq), #10(6sq)"],
+  ['1"', "27mm/28mm", "#10(6sq), #8(10sq), #6(16sq)"], ['1-1/4"', "35mm/36mm", "#4(25sq)"],
+  ['1-1/2"', "41mm/42mm", "#2(35sq), #1(42sq)"], ['2"', "53mm/54mm", "#1/0(50sq), #2/0(70sq)"],
+  ['2-1/2"', "63mm/70mm", "#3/0(95sq), #4/0(120sq)"], ['3"', "78mm/82mm", "250kcmil(127sq), 300kcmil(150sq), 350kcmil(185sq)"],
+  ['3-1/2"', "91mm/92mm", "350kcmil(185sq), 400kcmil(200sq)"], ['4"', "103mm/104mm", "500kcmil(240sq)"],
+  ['5" (대용량 참고)', "129mm", "600kcmil(300sq), 750kcmil(400sq)"], ['6" (대용량 참고)', "155mm", "1000kcmil(500sq) 또는 병렬 포설"],
+];
+$("ref-tbody").innerHTML = REF.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td style="white-space:normal">${r[2]}</td></tr>`).join("");
+$("app-ver").textContent = "버전 " + APP_VERSION;
+
+/* ---------- 공통 ---------- */
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+  const t = $(b.dataset.copy).textContent;
+  try { await navigator.clipboard.writeText(t); toast("복사됨: " + t); } catch { toast("복사 실패 — 길게 눌러 선택하세요"); }
+}));
+["u-val", "u-from", "g-val"].forEach(id => $(id).addEventListener("input", calcUnit));
+["l-pre", "l-sign", "l-ft", "l-in", "l-num", "l-den", "l-prec", "r-mm", "r-prec"].forEach(id => $(id).addEventListener("input", calcLevel));
+$("e-amp").addEventListener("input", calcEgc);
+
+renderCables(); calcUnit(); calcLevel(); calcFill(); calcEgc();
+showTab(store.get("tab", "unit"));
+
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
