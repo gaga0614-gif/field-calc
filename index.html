@@ -127,6 +127,12 @@
       <div><label for="u-from">단위</label>
         <select id="u-from"><option>ft</option><option>in</option><option>m</option><option>cm</option><option selected>mm</option></select></div>
     </div>
+    <div class="row" style="margin-top:8px">
+      <div><label for="u-num">분수 분자 (선택)</label><input id="u-num" type="number" inputmode="numeric" min="0" step="1" placeholder="예: 3"></div>
+      <div><label for="u-den">분수 분모</label>
+        <select id="u-den"><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option><option>64</option></select></div>
+    </div>
+    <p class="note" id="u-echo"></p>
     <h3>결과</h3>
     <dl class="out" id="u-out"></dl>
     <p class="note">정확한 정의값 사용: 1 in = 25.4 mm, 1 ft = 304.8 mm (반올림 계수 3.28·39.37 사용 안 함).</p>
@@ -242,7 +248,7 @@
 
 <script>
 "use strict";
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 4) => Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
 const num = (id) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : 0; };
@@ -278,7 +284,12 @@ function ftInText(totalIn, den = 64) {
 /* ---------- ① 단위 변환 ---------- */
 const MM_PER = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 };
 function calcUnit() {
-  const mm = num("u-val") * MM_PER[$("u-from").value];
+  const val = num("u-val"), n = Math.abs(num("u-num")), den = num("u-den"), unit = $("u-from").value;
+  const total = (val < 0 ? -1 : 1) * (Math.abs(val) + n / den); // 음수면 분수도 같은 방향
+  const mm = total * MM_PER[unit];
+  $("u-echo").textContent = n > 0
+    ? `입력값: ${val ? fmt(val) + " " : ""}${n}/${den} ${unit} = ${fmt(total, 6)} ${unit}`
+    : "분수가 있으면 분자를 넣으세요. 분수는 위에서 고른 단위로 계산됩니다.";
   const rows = [
     ["ft", fmt(mm / 304.8, 5)], ["in", fmt(mm / 25.4, 4)], ["m", fmt(mm / 1000, 5)],
     ["cm", fmt(mm / 10, 3)], ["mm", fmt(mm, 2)], ["ft-in (1/16\")", ftInText(mm / 25.4, 16)],
@@ -415,7 +426,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   const t = $(b.dataset.copy).textContent;
   try { await navigator.clipboard.writeText(t); toast("복사됨: " + t); } catch { toast("복사 실패 — 길게 눌러 선택하세요"); }
 }));
-["u-val", "u-from", "g-val"].forEach(id => $(id).addEventListener("input", calcUnit));
+["u-val", "u-from", "u-num", "u-den", "g-val"].forEach(id => $(id).addEventListener("input", calcUnit));
 ["l-pre", "l-sign", "l-ft", "l-in", "l-num", "l-den", "l-prec", "r-mm", "r-prec"].forEach(id => $(id).addEventListener("input", calcLevel));
 $("e-amp").addEventListener("input", calcEgc);
 
