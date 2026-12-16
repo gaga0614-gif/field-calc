@@ -1,5 +1,5 @@
 // 앱을 고치면 CACHE 이름의 버전을 올린다 → 기기에서 다음 실행 때 새 버전으로 교체됨
-const CACHE = "field-calc-v1.2.0";
+const CACHE = "field-calc-v1.2.1";
 const FILES = [
   "./",
   "./index.html",

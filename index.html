@@ -104,7 +104,7 @@
   .res h3 small { font-weight: 400; font-size: 13px; color: var(--muted); }
   .res .diff { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
   #tab-size th { white-space: normal; }
-  @media (max-width: 420px) { nav button { font-size: 11px; } }
+  @media (max-width: 420px) { nav button { font-size: 11px; padding-left: 0; padding-right: 0; white-space: nowrap; letter-spacing: -0.3px; } }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 80px); transform: translateX(-50%);
     background: #111827; color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: .92; }
@@ -121,7 +121,7 @@
   <button role="tab" data-tab="level"><span class="ic">⊥</span>레벨</button>
   <button role="tab" data-tab="fill"><span class="ic">◎</span>전선관</button>
   <button role="tab" data-tab="egc"><span class="ic">⏚</span>접지선</button>
-  <button role="tab" data-tab="size"><span class="ic">⇄</span>규격</button>
+  <button role="tab" data-tab="size"><span class="ic">⇄</span>케이블 규격</button>
   <button role="tab" data-tab="ref"><span class="ic">☰</span>기준표</button>
 </nav>
 
@@ -284,7 +284,7 @@
 
 <script>
 "use strict";
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.2.1";
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 4) => Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
 const num = (id) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : 0; };
