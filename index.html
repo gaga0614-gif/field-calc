@@ -98,6 +98,13 @@
   }
   .summary { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); margin: 8px 0; }
   .summary b { color: var(--text); }
+  .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  .res { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; }
+  .res h3 { margin: 0 0 8px; font-size: 17px; color: var(--text); }
+  .res h3 small { font-weight: 400; font-size: 13px; color: var(--muted); }
+  .res .diff { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+  #tab-size th { white-space: normal; }
+  @media (max-width: 420px) { nav button { font-size: 11px; } }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 80px); transform: translateX(-50%);
     background: #111827; color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: .92; }
@@ -106,7 +113,7 @@
 <body>
 <header>
   <h1>현장 전기 계산기</h1>
-  <p>단위 · 레벨 표기 · 전선관 점유율(NEC) · 접지선(NEC)</p>
+  <p>단위 · 레벨 · 전선관 · 접지선(NEC) · 케이블 규격</p>
 </header>
 
 <nav role="tablist">
@@ -114,6 +121,7 @@
   <button role="tab" data-tab="level"><span class="ic">⊥</span>레벨</button>
   <button role="tab" data-tab="fill"><span class="ic">◎</span>전선관</button>
   <button role="tab" data-tab="egc"><span class="ic">⏚</span>접지선</button>
+  <button role="tab" data-tab="size"><span class="ic">⇄</span>규격</button>
   <button role="tab" data-tab="ref"><span class="ic">☰</span>기준표</button>
 </nav>
 
@@ -226,6 +234,34 @@
   </div>
 </section>
 
+<!-- 미국 ↔ 한국 케이블 규격 -->
+<section class="tab" id="tab-size">
+  <div class="card">
+    <h2>미국(AWG) ↔ 한국(sq) 케이블 규격</h2>
+    <label for="s-q">규격 검색</label>
+    <input id="s-q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: #10, 1/0, 250kcmil, 16sq">
+    <div class="chips" id="s-chips"></div>
+    <div id="s-res"></div>
+  </div>
+  <div class="card">
+    <h2>전체 대조표</h2>
+    <div class="chips" style="margin:0 0 8px">
+      <button class="chip" data-dir="us" aria-pressed="true">미국 → 한국</button>
+      <button class="chip" data-dir="kr" aria-pressed="false">한국 → 미국</button>
+    </div>
+    <div class="tbl-wrap"><table>
+      <thead id="s-thead"></thead>
+      <tbody id="s-tbody"></tbody>
+    </table></div>
+    <p class="note">
+      두 규격은 크기가 정확히 일치하지 않습니다. <b>가장 가까운</b> 규격은 비율로 가장 근접한 값이고, <b>같거나 큰</b> 규격은 단면적이 줄지 않는 값입니다.<br>
+      대체할 때는 "같거나 큰" 규격을 먼저 검토하고 허용전류, 절연 온도등급, 전압강하, 단자(러그) 규격, 완성 외경, 인증(UL 등)을 따로 확인하세요.<br>
+      미국 단면적은 NEC Chapter 9 Table 8 값이고, 한국 sq는 KS C IEC 60228 공칭값이라 실제 단면적과 조금 다를 수 있습니다.<br>
+      도체 1가닥의 굵기 비교입니다. 케이블 종류(피복·심선 수) 대조가 아닙니다.
+    </p>
+  </div>
+</section>
+
 <!-- 기준표 -->
 <section class="tab" id="tab-ref">
   <div class="card">
@@ -248,7 +284,7 @@
 
 <script>
 "use strict";
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "1.2.0";
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 4) => Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
 const num = (id) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : 0; };
@@ -421,6 +457,74 @@ const REF = [
 $("ref-tbody").innerHTML = REF.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td style="white-space:normal">${r[2]}</td></tr>`).join("");
 $("app-ver").textContent = "버전 " + APP_VERSION;
 
+/* ---------- 미국 ↔ 한국 케이블 규격 ---------- */
+// [표시, 실단면적 mm²] NEC Chapter 9 Table 8
+const US = [
+  ["#18", 0.823], ["#16", 1.31], ["#14", 2.08], ["#12", 3.31], ["#10", 5.261], ["#8", 8.367], ["#6", 13.30],
+  ["#4", 21.15], ["#3", 26.67], ["#2", 33.62], ["#1", 42.41], ["#1/0", 53.49], ["#2/0", 67.43], ["#3/0", 85.01], ["#4/0", 107.2],
+  ["250 kcmil", 127], ["300 kcmil", 152], ["350 kcmil", 177], ["400 kcmil", 203], ["500 kcmil", 253], ["600 kcmil", 304],
+  ["700 kcmil", 355], ["750 kcmil", 380], ["800 kcmil", 405], ["900 kcmil", 456], ["1000 kcmil", 507], ["1250 kcmil", 633],
+  ["1500 kcmil", 760], ["1750 kcmil", 887], ["2000 kcmil", 1013],
+];
+// KS C IEC 60228 공칭 단면적
+const KR = [0.5, 0.75, 1, 1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240, 300, 400, 500, 630, 800, 1000].map(v => [v + "sq", v]);
+const usName = (n) => n[0] === "#" ? n + " AWG" : n;
+const nearest = (list, a) => list.reduce((b, x) => Math.abs(Math.log(x[1] / a)) < Math.abs(Math.log(b[1] / a)) ? x : b);
+const atLeast = (list, a) => list.find(x => x[1] >= a) || null;
+let sizeDir = "us";
+
+// 검색어 → { us: US 항목 | null, kr: sq 숫자 | null, usOnly }
+function parseSize(raw) {
+  let q = raw.toLowerCase().replace(/[\s,]/g, "").replace(/㎟|mm²|mm\^?2|스퀘어|스케어|스퀘아/g, "sq").replace(/mm$/, "sq");
+  const isKr = /sq$/.test(q);
+  const isUs = /^#|awg|kcmil|mcm|번$/.test(q) || /^\d\/0$/.test(q);
+  q = q.replace(/sq$|awg|kcmil|mcm|번$|#/g, "");
+  const zeros = { "0": "1/0", "00": "2/0", "000": "3/0", "0000": "4/0" };
+  if (zeros[q]) q = zeros[q];
+  const us = isKr ? null : US.find(x => x[0] === "#" + q || x[0] === q + " kcmil") || null;
+  const v = /^\d*\.?\d+$/.test(q) ? parseFloat(q) : NaN;
+  return { us, kr: !isUs && v > 0 ? v : null };
+}
+function sizeCard(title, sub, area, list, name) {
+  const line = (x) => {
+    if (!x) return '<span class="bad">표 범위 초과</span>';
+    const p = (x[1] / area - 1) * 100;
+    return `${name(x[0])}<span class="diff">${fmt(x[1], 3)} mm² · ${Math.abs(p) < 0.05 ? "동일" : `${fmt(Math.abs(p), 1)}% ${p > 0 ? "큼" : '<b class="bad">작음</b>'}`}</span>`;
+  };
+  return `<div class="res"><h3>${title} <small>${sub}</small></h3><dl class="out">
+    <dt>같거나 큰 규격</dt><dd class="ok">${line(atLeast(list, area))}</dd>
+    <dt>가장 가까운 규격</dt><dd>${line(nearest(list, area))}</dd></dl></div>`;
+}
+function renderSizeTable(hit) {
+  const us = sizeDir === "us";
+  const src = us ? US : KR, dst = us ? KR : US;
+  $("s-thead").innerHTML = us
+    ? "<tr><th>미국</th><th class='num'>mm²</th><th>가장 가까운 한국</th><th>같거나 큰 한국</th></tr>"
+    : "<tr><th>한국</th><th>가장 가까운 미국</th><th>같거나 큰 미국</th></tr>";
+  $("s-tbody").innerHTML = src.map(x => {
+    const up = atLeast(dst, x[1]);
+    return `<tr class="${hit && (us ? hit.us === x : hit.kr === x[1]) ? "pick" : ""}"><td>${x[0]}</td>${us ? `<td class="num">${x[1]}</td>` : ""}
+      <td>${nearest(dst, x[1])[0]}</td><td><b>${up ? up[0] : "—"}</b></td></tr>`;
+  }).join("");
+  document.querySelectorAll("[data-dir]").forEach(b => b.setAttribute("aria-pressed", b.dataset.dir === sizeDir));
+}
+function calcSize() {
+  const raw = $("s-q").value.trim();
+  if (!raw) { $("s-res").innerHTML = '<p class="note">숫자만 넣으면 미국·한국 규격을 함께 찾습니다. 예: 10 → #10 AWG와 10sq</p>'; renderSizeTable(null); return; }
+  const hit = parseSize(raw);
+  let h = "";
+  if (hit.us) h += sizeCard(usName(hit.us[0]), `미국 · ${hit.us[1]} mm²`, hit.us[1], KR, n => n);
+  if (hit.kr) h += sizeCard(hit.kr + "sq", KR.some(x => x[1] === hit.kr) ? "한국" : "현행 KS 공칭 규격에 없는 값 · 단면적으로 비교", hit.kr, US, usName);
+  $("s-res").innerHTML = h || '<p class="note bad">표에 없는 규격입니다. 예: #10, 1/0, 250kcmil, 16sq</p>';
+  if (hit.us && !hit.kr) sizeDir = "us";
+  if (hit.kr && !hit.us) sizeDir = "kr";
+  renderSizeTable(hit);
+}
+$("s-chips").innerHTML = ["#14", "#12", "#10", "#2", "4/0", "250kcmil", "2.5sq", "6sq", "16sq", "95sq"].map(q => `<button class="chip" data-q="${q}">${q}</button>`).join("");
+$("s-chips").addEventListener("click", e => { const q = e.target.dataset.q; if (q) { $("s-q").value = q; calcSize(); } });
+document.querySelectorAll("[data-dir]").forEach(b => b.addEventListener("click", () => { sizeDir = b.dataset.dir; renderSizeTable($("s-q").value.trim() ? parseSize($("s-q").value) : null); }));
+$("s-q").addEventListener("input", calcSize);
+
 /* ---------- 공통 ---------- */
 document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
   const t = $(b.dataset.copy).textContent;
@@ -430,7 +534,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
 ["l-pre", "l-sign", "l-ft", "l-in", "l-num", "l-den", "l-prec", "r-mm", "r-prec"].forEach(id => $(id).addEventListener("input", calcLevel));
 $("e-amp").addEventListener("input", calcEgc);
 
-renderCables(); calcUnit(); calcLevel(); calcFill(); calcEgc();
+renderCables(); calcUnit(); calcLevel(); calcFill(); calcEgc(); calcSize();
 showTab(store.get("tab", "unit"));
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
