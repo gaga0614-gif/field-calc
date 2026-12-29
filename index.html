@@ -150,6 +150,19 @@
     <p class="note">정확한 정의값 사용: 1 in = 25.4 mm, 1 ft = 304.8 mm (반올림 계수 3.28·39.37 사용 안 함).</p>
   </div>
   <div class="card">
+    <h2>온도 변환</h2>
+    <div class="row2">
+      <div><label for="t-val">온도</label>
+        <div style="display:flex;gap:6px"><button class="btn" id="t-sign" aria-label="영상/영하 바꾸기" style="flex:none">+/−</button>
+        <input id="t-val" type="number" inputmode="decimal" step="any" value="30" style="min-width:0"></div></div>
+      <div><label for="t-from">단위</label><select id="t-from"><option value="C" selected>°C</option><option value="F">°F</option><option value="K">K</option></select></div>
+    </div>
+    <div class="chips" id="t-chips"></div>
+    <h3>결과</h3>
+    <dl class="out" id="t-out"></dl>
+    <p class="note">°F = °C × 1.8 + 32. 영하는 [+/−] 버튼을 누르세요.</p>
+  </div>
+  <div class="card">
     <h2>기타</h2>
     <div class="row2">
       <div><label for="g-val">갤런 (US gal)</label><input id="g-val" type="number" inputmode="decimal" step="any" value="1"></div>
@@ -293,7 +306,7 @@
 
 <script>
 "use strict";
-const APP_VERSION = "1.3.0";
+const APP_VERSION = "1.4.0";
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 4) => Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
 const num = (id) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : 0; };
@@ -342,6 +355,21 @@ function calcUnit() {
   $("u-out").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
   $("g-out").textContent = fmt(num("g-val") * 3.785411784, 3) + " L";
 }
+
+/* ---------- 온도 변환 ---------- */
+function calcTemp() {
+  const v = parseFloat($("t-val").value), u = $("t-from").value;
+  if (!Number.isFinite(v)) { $("t-out").innerHTML = "<dt>온도를 입력하세요</dt><dd>—</dd>"; return; }
+  const c = u === "F" ? (v - 32) / 1.8 : u === "K" ? v - 273.15 : v;
+  if (c < -273.15 - 1e-9) { $("t-out").innerHTML = '<dt class="bad">절대영도(−273.15°C)보다 낮은 값입니다</dt><dd>—</dd>'; return; }
+  const t = (x) => fmt(Math.round(x * 100) / 100 + 0, 2); // +0: "-0" 방지
+  $("t-out").innerHTML = [["섭씨", t(c) + " °C"], ["화씨", t(c * 1.8 + 32) + " °F"], ["켈빈", t(c + 273.15) + " K"]]
+    .map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join("");
+}
+$("t-chips").innerHTML = [[-20, "C"], [0, "C"], [30, "C"], [60, "C"], [75, "C"], [90, "C"], [100, "F"]].map(([v, u]) => `<button class="chip" data-t="${v}" data-u="${u}">${v}°${u}</button>`).join("");
+$("t-chips").addEventListener("click", e => { const { t, u } = e.target.dataset; if (t) { $("t-val").value = t; $("t-from").value = u; calcTemp(); } });
+$("t-sign").addEventListener("click", () => { const v = parseFloat($("t-val").value); if (v) { $("t-val").value = -v; calcTemp(); } });
+["t-val", "t-from"].forEach(id => $(id).addEventListener("input", calcTemp));
 
 /* ---------- ② 레벨 표기 ---------- */
 function calcLevel() {
@@ -603,7 +631,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
 ["l-pre", "l-sign", "l-ft", "l-in", "l-num", "l-den", "l-prec", "r-mm", "r-prec"].forEach(id => $(id).addEventListener("input", calcLevel));
 $("e-amp").addEventListener("input", calcEgc);
 
-renderCables(); calcUnit(); calcLevel(); calcFill(); calcEgc(); calcSize();
+renderCables(); calcUnit(); calcTemp(); calcLevel(); calcFill(); calcEgc(); calcSize();
 showTab(store.get("tab", "unit"));
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
