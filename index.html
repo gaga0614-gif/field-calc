@@ -103,7 +103,11 @@
   .res h3 { margin: 0 0 8px; font-size: 17px; color: var(--text); }
   .res h3 small { font-weight: 400; font-size: 13px; color: var(--muted); }
   .res .diff { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
-  #tab-size th { white-space: normal; }
+  .res h4 { margin: 12px 0 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .res .spec dd { font-size: 16px; }
+  #tab-size th { white-space: normal; word-break: keep-all; min-width: 58px; }
+  #tab-size .stick { position: sticky; left: 0; z-index: 1; background: var(--card); }
+  #tab-size tr.pick .stick { background: var(--pick); }
   @media (max-width: 420px) { nav button { font-size: 11px; padding-left: 0; padding-right: 0; white-space: nowrap; letter-spacing: -0.3px; } }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 80px); transform: translateX(-50%);
     background: #111827; color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -248,6 +252,8 @@
     <div class="chips" style="margin:0 0 8px">
       <button class="chip" data-dir="us" aria-pressed="true">미국 → 한국</button>
       <button class="chip" data-dir="kr" aria-pressed="false">한국 → 미국</button>
+      <button class="chip" data-dir="usSpec" aria-pressed="false">미국 제원·허용전류</button>
+      <button class="chip" data-dir="krSpec" aria-pressed="false">한국 제원</button>
     </div>
     <div class="tbl-wrap"><table>
       <thead id="s-thead"></thead>
@@ -257,7 +263,10 @@
       두 규격은 크기가 정확히 일치하지 않습니다. <b>가장 가까운</b> 규격은 비율로 가장 근접한 값이고, <b>같거나 큰</b> 규격은 단면적이 줄지 않는 값입니다.<br>
       대체할 때는 "같거나 큰" 규격을 먼저 검토하고 허용전류, 절연 온도등급, 전압강하, 단자(러그) 규격, 완성 외경, 인증(UL 등)을 따로 확인하세요.<br>
       미국 단면적은 NEC Chapter 9 Table 8 값이고, 한국 sq는 KS C IEC 60228 공칭값이라 실제 단면적과 조금 다를 수 있습니다.<br>
-      도체 1가닥의 굵기 비교입니다. 케이블 종류(피복·심선 수) 대조가 아닙니다.
+      도체 1가닥의 굵기 비교입니다. 케이블 종류(피복·심선 수) 대조가 아닙니다.<br>
+      <b>직경</b>은 피복을 뺀 연선 도체의 직경입니다. 전선관 계산에는 케이블 완성 외경을 쓰세요.<br>
+      <b>저항</b>은 비도금 구리의 직류저항입니다. 미국은 75°C, 한국은 20°C 최대값이라 그대로 비교하면 안 됩니다. 교류 회로 전압강하는 NEC Chapter 9 Table 9를 확인하세요.<br>
+      <b>허용전류</b>는 NEC 2023 Table 310.16 구리 기준(주위온도 30°C, 전류가 흐르는 도체 3가닥 이하)입니다. 온도나 가닥 수가 다르면 보정하고, 단자 온도등급(110.14(C))도 확인하세요.
     </p>
   </div>
 </section>
@@ -284,7 +293,7 @@
 
 <script>
 "use strict";
-const APP_VERSION = "1.2.1";
+const APP_VERSION = "1.3.0";
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 4) => Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
 const num = (id) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : 0; };
@@ -458,16 +467,49 @@ $("ref-tbody").innerHTML = REF.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td
 $("app-ver").textContent = "버전 " + APP_VERSION;
 
 /* ---------- 미국 ↔ 한국 케이블 규격 ---------- */
-// [표시, 실단면적 mm²] NEC Chapter 9 Table 8
+// [표시, 단면적 mm², kcmil, 직경 in, 직경 mm, Ω/km, Ω/kFT, 60°C A, 75°C A, 90°C A]
+// 직경·저항: NEC Chapter 9 Table 8 (연선, 비도금 구리, 직류 75°C) / 허용전류: NEC 2023 Table 310.16 (구리, 0 = 값 없음)
 const US = [
-  ["#18", 0.823], ["#16", 1.31], ["#14", 2.08], ["#12", 3.31], ["#10", 5.261], ["#8", 8.367], ["#6", 13.30],
-  ["#4", 21.15], ["#3", 26.67], ["#2", 33.62], ["#1", 42.41], ["#1/0", 53.49], ["#2/0", 67.43], ["#3/0", 85.01], ["#4/0", 107.2],
-  ["250 kcmil", 127], ["300 kcmil", 152], ["350 kcmil", 177], ["400 kcmil", 203], ["500 kcmil", 253], ["600 kcmil", 304],
-  ["700 kcmil", 355], ["750 kcmil", 380], ["800 kcmil", 405], ["900 kcmil", 456], ["1000 kcmil", 507], ["1250 kcmil", 633],
-  ["1500 kcmil", 760], ["1750 kcmil", 887], ["2000 kcmil", 1013],
+  ["#18", 0.823, 1.62, 0.046, 1.16, 26.1, 7.95, 0, 0, 14],
+  ["#16", 1.31, 2.58, 0.058, 1.46, 16.4, 4.99, 0, 0, 18],
+  ["#14", 2.08, 4.11, 0.073, 1.85, 10.3, 3.14, 15, 20, 25],
+  ["#12", 3.31, 6.53, 0.092, 2.32, 6.50, 1.98, 20, 25, 30],
+  ["#10", 5.261, 10.38, 0.116, 2.95, 4.070, 1.24, 30, 35, 40],
+  ["#8", 8.367, 16.51, 0.146, 3.71, 2.551, 0.778, 40, 50, 55],
+  ["#6", 13.30, 26.24, 0.184, 4.67, 1.608, 0.491, 55, 65, 75],
+  ["#4", 21.15, 41.74, 0.232, 5.89, 1.010, 0.308, 70, 85, 95],
+  ["#3", 26.67, 52.62, 0.260, 6.60, 0.802, 0.245, 85, 100, 115],
+  ["#2", 33.62, 66.36, 0.292, 7.42, 0.634, 0.194, 95, 115, 130],
+  ["#1", 42.41, 83.69, 0.332, 8.43, 0.505, 0.154, 110, 130, 145],
+  ["#1/0", 53.49, 105.6, 0.372, 9.45, 0.399, 0.122, 125, 150, 170],
+  ["#2/0", 67.43, 133.1, 0.418, 10.62, 0.3170, 0.0967, 145, 175, 195],
+  ["#3/0", 85.01, 167.8, 0.470, 11.94, 0.2512, 0.0766, 165, 200, 225],
+  ["#4/0", 107.2, 211.6, 0.528, 13.41, 0.1996, 0.0608, 195, 230, 260],
+  ["250 kcmil", 127, 250, 0.575, 14.61, 0.1687, 0.0515, 215, 255, 290],
+  ["300 kcmil", 152, 300, 0.630, 16.00, 0.1409, 0.0429, 240, 285, 320],
+  ["350 kcmil", 177, 350, 0.681, 17.30, 0.1205, 0.0367, 260, 310, 350],
+  ["400 kcmil", 203, 400, 0.728, 18.49, 0.1053, 0.0321, 280, 335, 380],
+  ["500 kcmil", 253, 500, 0.813, 20.65, 0.0845, 0.0258, 320, 380, 430],
+  ["600 kcmil", 304, 600, 0.893, 22.68, 0.0704, 0.0214, 350, 420, 475],
+  ["700 kcmil", 355, 700, 0.964, 24.49, 0.0603, 0.0184, 385, 460, 520],
+  ["750 kcmil", 380, 750, 0.998, 25.35, 0.0563, 0.0171, 400, 475, 535],
+  ["800 kcmil", 405, 800, 1.030, 26.16, 0.0528, 0.0161, 410, 490, 555],
+  ["900 kcmil", 456, 900, 1.094, 27.79, 0.0470, 0.0143, 435, 520, 585],
+  ["1000 kcmil", 507, 1000, 1.152, 29.26, 0.0423, 0.0129, 455, 545, 615],
+  ["1250 kcmil", 633, 1250, 1.289, 32.74, 0.0338, 0.0103, 495, 590, 665],
+  ["1500 kcmil", 760, 1500, 1.412, 35.86, 0.02814, 0.00858, 525, 625, 705],
+  ["1750 kcmil", 887, 1750, 1.526, 38.76, 0.02410, 0.00735, 545, 650, 735],
+  ["2000 kcmil", 1013, 2000, 1.632, 41.45, 0.02109, 0.00643, 555, 665, 750],
 ];
-// KS C IEC 60228 공칭 단면적
-const KR = [0.5, 0.75, 1, 1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240, 300, 400, 500, 630, 800, 1000].map(v => [v + "sq", v]);
+// [공칭 mm², 20°C 최대 직류저항 Ω/km] IEC 60228 2종 연선, 비도금 구리
+const KR = [
+  [0.5, 36.0], [0.75, 24.5], [1, 18.1], [1.5, 12.1], [2.5, 7.41], [4, 4.61], [6, 3.08], [10, 1.83], [16, 1.15], [25, 0.727],
+  [35, 0.524], [50, 0.387], [70, 0.268], [95, 0.193], [120, 0.153], [150, 0.124], [185, 0.0991], [240, 0.0754], [300, 0.0601],
+  [400, 0.0470], [500, 0.0366], [630, 0.0283], [800, 0.0221], [1000, 0.0176],
+].map(([v, r]) => [v + "sq", v, r]);
+const KCMIL_PER_MM2 = 1.973525;
+const OCPD_MAX = { "#18": 7, "#16": 10, "#14": 15, "#12": 20, "#10": 30 }; // NEC 240.4(D)
+const amp = (a) => a ? a + " A" : "—";
 const usName = (n) => n[0] === "#" ? n + " AWG" : n;
 const nearest = (list, a) => list.reduce((b, x) => Math.abs(Math.log(x[1] / a)) < Math.abs(Math.log(b[1] / a)) ? x : b);
 const atLeast = (list, a) => list.find(x => x[1] >= a) || null;
@@ -485,7 +527,7 @@ function parseSize(raw) {
   const v = /^\d*\.?\d+$/.test(q) ? parseFloat(q) : NaN;
   return { us, kr: !isUs && v > 0 ? v : null };
 }
-function sizeCard(title, sub, area, list, name) {
+function sizeCard(title, sub, area, list, name, spec) {
   const line = (x) => {
     if (!x) return '<span class="bad">표 범위 초과</span>';
     const p = (x[1] / area - 1) * 100;
@@ -493,31 +535,58 @@ function sizeCard(title, sub, area, list, name) {
   };
   return `<div class="res"><h3>${title} <small>${sub}</small></h3><dl class="out">
     <dt>같거나 큰 규격</dt><dd class="ok">${line(atLeast(list, area))}</dd>
-    <dt>가장 가까운 규격</dt><dd>${line(nearest(list, area))}</dd></dl></div>`;
+    <dt>가장 가까운 규격</dt><dd>${line(nearest(list, area))}</dd></dl>${spec}</div>`;
+}
+const specList = (r) => `<h4>도체 제원</h4><dl class="out spec">${r.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+function usSpec(x) {
+  const [name, mm2, kc, di, dm, rk, rf, a60, a75, a90] = x;
+  return specList([
+    ["직경 (inch)", di.toFixed(3) + '"'], ["직경 (mm)", dm.toFixed(2) + " mm"],
+    ["단면적 (kcmil)", fmt(kc, 2) + " kcmil"], ["단면적 (mm²)", fmt(mm2, 3) + " mm²"],
+    ["저항 (75°C)", `${rk} Ω/km<span class="diff">${rf} Ω/1000ft</span>`],
+    ["허용전류 60°C", amp(a60)], ["허용전류 75°C", amp(a75)], ["허용전류 90°C", amp(a90)],
+  ]) + (OCPD_MAX[name] ? `<p class="note"><b class="bad">차단기 최대 ${OCPD_MAX[name]}A</b> — 소형 전선은 허용전류가 더 커도 NEC 240.4(D)로 제한됩니다 (일부 예외 있음).</p>` : "");
+}
+function krSpec(v) {
+  const x = KR.find(k => k[1] === v);
+  return specList([
+    ["단면적 (kcmil 환산)", fmt(v * KCMIL_PER_MM2, 2) + " kcmil"], ["단면적 (mm²)", fmt(v, 3) + " mm²"],
+    ...(x ? [["최대 저항 (20°C)", x[2] + " Ω/km"]] : []),
+  ]) + '<p class="note">한국 규격의 직경은 제조사마다, 허용전류는 시공방법(KS C IEC 60364-5-52)마다 달라서 표시하지 않습니다.</p>';
 }
 function renderSizeTable(hit) {
-  const us = sizeDir === "us";
+  const us = sizeDir.startsWith("us"), isHit = (x) => hit && (us ? hit.us === x : hit.kr === x[1]);
+  document.querySelectorAll("[data-dir]").forEach(b => b.setAttribute("aria-pressed", b.dataset.dir === sizeDir));
+  if (sizeDir.endsWith("Spec")) {
+    const head = us ? ["미국", "직경 inch", "직경 mm", "단면적 kcmil", "단면적 mm²", "저항 Ω/km (75°C)", "저항 Ω/kft (75°C)", "허용전류 60°C", "허용전류 75°C", "허용전류 90°C"]
+      : ["한국", "단면적 kcmil", "단면적 mm²", "최대 저항 Ω/km (20°C)"];
+    const cells = (x) => us ? [x[3].toFixed(3), x[4].toFixed(2), fmt(x[2], 2), fmt(x[1], 3), x[5], x[6], ...x.slice(7).map(amp)]
+      : [fmt(x[1] * KCMIL_PER_MM2, 1), x[1], x[2]];
+    $("s-thead").innerHTML = "<tr>" + head.map((h, i) => `<th class="${i ? "num" : "stick"}">${h}</th>`).join("") + "</tr>";
+    $("s-tbody").innerHTML = (us ? US : KR).map(x => `<tr class="${isHit(x) ? "pick" : ""}"><td class="stick">${x[0]}</td>${cells(x).map(c => `<td class="num">${c}</td>`).join("")}</tr>`).join("");
+    return;
+  }
   const src = us ? US : KR, dst = us ? KR : US;
   $("s-thead").innerHTML = us
     ? "<tr><th>미국</th><th class='num'>mm²</th><th>가장 가까운 한국</th><th>같거나 큰 한국</th></tr>"
     : "<tr><th>한국</th><th>가장 가까운 미국</th><th>같거나 큰 미국</th></tr>";
   $("s-tbody").innerHTML = src.map(x => {
     const up = atLeast(dst, x[1]);
-    return `<tr class="${hit && (us ? hit.us === x : hit.kr === x[1]) ? "pick" : ""}"><td>${x[0]}</td>${us ? `<td class="num">${x[1]}</td>` : ""}
+    return `<tr class="${isHit(x) ? "pick" : ""}"><td>${x[0]}</td>${us ? `<td class="num">${x[1]}</td>` : ""}
       <td>${nearest(dst, x[1])[0]}</td><td><b>${up ? up[0] : "—"}</b></td></tr>`;
   }).join("");
-  document.querySelectorAll("[data-dir]").forEach(b => b.setAttribute("aria-pressed", b.dataset.dir === sizeDir));
 }
 function calcSize() {
   const raw = $("s-q").value.trim();
   if (!raw) { $("s-res").innerHTML = '<p class="note">숫자만 넣으면 미국·한국 규격을 함께 찾습니다. 예: 10 → #10 AWG와 10sq</p>'; renderSizeTable(null); return; }
   const hit = parseSize(raw);
   let h = "";
-  if (hit.us) h += sizeCard(usName(hit.us[0]), `미국 · ${hit.us[1]} mm²`, hit.us[1], KR, n => n);
-  if (hit.kr) h += sizeCard(hit.kr + "sq", KR.some(x => x[1] === hit.kr) ? "한국" : "현행 KS 공칭 규격에 없는 값 · 단면적으로 비교", hit.kr, US, usName);
+  if (hit.us) h += sizeCard(usName(hit.us[0]), `미국 · ${hit.us[1]} mm²`, hit.us[1], KR, n => n, usSpec(hit.us));
+  if (hit.kr) h += sizeCard(hit.kr + "sq", KR.some(x => x[1] === hit.kr) ? "한국" : "현행 KS 공칭 규격에 없는 값 · 단면적으로 비교", hit.kr, US, usName, krSpec(hit.kr));
   $("s-res").innerHTML = h || '<p class="note bad">표에 없는 규격입니다. 예: #10, 1/0, 250kcmil, 16sq</p>';
-  if (hit.us && !hit.kr) sizeDir = "us";
-  if (hit.kr && !hit.us) sizeDir = "kr";
+  const kind = sizeDir.endsWith("Spec") ? "Spec" : "";
+  if (hit.us && !hit.kr) sizeDir = "us" + kind;
+  if (hit.kr && !hit.us) sizeDir = "kr" + kind;
   renderSizeTable(hit);
 }
 $("s-chips").innerHTML = ["#14", "#12", "#10", "#2", "4/0", "250kcmil", "2.5sq", "6sq", "16sq", "95sq"].map(q => `<button class="chip" data-q="${q}">${q}</button>`).join("");
