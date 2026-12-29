@@ -109,6 +109,11 @@
   #tab-size .stick { position: sticky; left: 0; z-index: 1; background: var(--card); }
   #tab-size tr.pick .stick { background: var(--pick); }
   @media (max-width: 420px) { nav button { font-size: 11px; padding-left: 0; padding-right: 0; white-space: nowrap; letter-spacing: -0.3px; } }
+  .upd { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 76px); z-index: 6; max-width: 560px; margin: 0 auto;
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; font-size: 14px;
+    background: var(--card); border: 1px solid var(--accent); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  .upd[hidden] { display: none; }
+  .upd span { flex: 1; }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 80px); transform: translateX(-50%);
     background: #111827; color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: .92; }
@@ -297,16 +302,22 @@
   <div class="card">
     <h2>앱 정보</h2>
     <p class="note" id="app-ver"></p>
+    <div class="btns"><button class="btn" id="upd-check">업데이트 확인</button></div>
     <p class="note">인터넷 없이도 동작합니다(처음 1회 접속 후). 계산 결과는 참고용이며, 최종 판단은 설계도서·코드북을 따릅니다.</p>
   </div>
 </section>
 </main>
 
+<div class="upd" id="upd" role="status" hidden>
+  <span id="upd-msg"></span>
+  <button class="btn primary" id="upd-go">업데이트</button>
+  <button class="btn" id="upd-later">나중에</button>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
 "use strict";
-const APP_VERSION = "1.4.0";
+const APP_VERSION = "1.4.1";
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 4) => Number.isFinite(v) ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
 const num = (id) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : 0; };
@@ -634,9 +645,39 @@ $("e-amp").addEventListener("input", calcEgc);
 renderCables(); calcUnit(); calcTemp(); calcLevel(); calcFill(); calcEgc(); calcSize();
 showTab(store.get("tab", "unit"));
 
-if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+/* ---------- 업데이트 확인 ---------- */
+const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+let updLater = "", updLast = 0;
+async function checkUpdate(manual) {
+  if (location.protocol === "file:" || (!manual && Date.now() - updLast < 30000)) return;
+  updLast = Date.now();
+  try {
+    // 주소 뒤에 값을 붙이고 no-store로 요청 → 저장된 예전 파일이 아니라 서버의 최신 버전을 읽음
+    const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    const { version } = await res.json();
+    if (newer(version, APP_VERSION)) {
+      if (!manual && updLater === version) return;
+      $("upd-msg").textContent = `새 버전 ${version}이 있습니다`;
+      $("upd-go").dataset.v = version;
+      $("upd").hidden = false;
+    } else if (manual) toast("최신 버전입니다 (" + APP_VERSION + ")");
+  } catch { if (manual) toast("확인 실패 — 인터넷 연결을 확인하세요"); }
 }
+$("upd-go").addEventListener("click", async () => {
+  $("upd-msg").textContent = "업데이트 중…";
+  try { await fetch("./", { cache: "reload" }); } catch {}
+  location.reload();
+});
+$("upd-later").addEventListener("click", () => { updLater = $("upd-go").dataset.v; $("upd").hidden = true; });
+$("upd-check").addEventListener("click", () => checkUpdate(true));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
+window.addEventListener("online", () => checkUpdate());
+
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+}
+checkUpdate();
 </script>
 </body>
 </html>

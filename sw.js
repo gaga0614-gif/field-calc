@@ -1,5 +1,5 @@
-// 앱을 고치면 CACHE 이름의 버전을 올린다 → 기기에서 다음 실행 때 새 버전으로 교체됨
-const CACHE = "field-calc-v1.4.0";
+// 앱을 고치면 CACHE, version.json, index.html의 APP_VERSION을 함께 올린다 → 기기에서 다음 실행 때 새 버전으로 교체됨
+const CACHE = "field-calc-v1.4.1";
 const FILES = [
   "./",
   "./index.html",
@@ -11,7 +11,7 @@ const FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -24,11 +24,14 @@ self.addEventListener("activate", (e) => {
 
 // 네트워크 우선(최신 버전), 실패하면 캐시(오프라인)
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  if (url.pathname.endsWith("/version.json")) return; // 버전 확인은 항상 서버에서
   e.respondWith(
-    fetch(e.request)
+    // no-cache: GitHub Pages의 10분 캐시를 믿지 않고 매번 서버에 바뀌었는지 확인
+    fetch(e.request.url, { cache: "no-cache" })
       .then((res) => {
-        if (res.ok && new URL(e.request.url).origin === location.origin) {
+        if (res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(e.request, copy));
         }
